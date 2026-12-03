@@ -24,20 +24,12 @@ resource "azurerm_role_assignment" "aks_identity_private_dns_zone_contributor" {
   principal_id         = local.cluster_identity.principal_id
 }
 
+# Granted for private clusters with a custom DNS zone (unchanged from v0.5.2), and on a
+# module-created VNet otherwise. Permissions on existing networks are the caller's responsibility.
 resource "azurerm_role_assignment" "aks_identity_network_contributor" {
-  count = local.private_cluster_with_dns && var.identity_type == "UserAssigned" ? 1 : 0
+  count = var.identity_type == "UserAssigned" && (local.private_cluster_with_dns || !var.virtual_network.is_existing) ? 1 : 0
 
-  scope                = var.virtual_network.id
-  role_definition_name = "Network Contributor"
-  principal_id         = local.cluster_identity.principal_id
-}
-
-# Grants access to a module-created VNet in the cases the private DNS grant above does not cover.
-# Permissions on existing networks are the caller's responsibility.
-resource "azurerm_role_assignment" "aks_identity_managed_vnet_network_contributor" {
-  count = !var.virtual_network.is_existing && !local.private_cluster_with_dns && var.identity_type == "UserAssigned" ? 1 : 0
-
-  scope                = azurerm_virtual_network.default[0].id
+  scope                = local.private_cluster_with_dns ? var.virtual_network.id : one(azurerm_virtual_network.default[*].id)
   role_definition_name = "Network Contributor"
   principal_id         = local.cluster_identity.principal_id
 }

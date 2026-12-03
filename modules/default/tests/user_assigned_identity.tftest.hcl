@@ -216,7 +216,7 @@ run "public_cluster_default_user_assigned" {
   }
 
   assert {
-    condition     = length(azurerm_role_assignment.aks_identity_managed_vnet_network_contributor) == 1 && azurerm_role_assignment.aks_identity_managed_vnet_network_contributor[0].principal_id == azurerm_user_assigned_identity.aks_identity[0].principal_id
+    condition     = length(azurerm_role_assignment.aks_identity_network_contributor) == 1 && azurerm_role_assignment.aks_identity_network_contributor[0].principal_id == azurerm_user_assigned_identity.aks_identity[0].principal_id
     error_message = "The identity must get Network Contributor on a module-created VNet."
   }
 }
@@ -247,17 +247,17 @@ run "public_cluster_existing_vnet_no_network_role" {
   }
 
   assert {
-    condition     = length(azurerm_role_assignment.aks_identity_managed_vnet_network_contributor) == 0 && length(azurerm_role_assignment.aks_identity_network_contributor) == 0
+    condition     = length(azurerm_role_assignment.aks_identity_network_contributor) == 0
     error_message = "Network roles on an existing VNet must be managed by the caller."
   }
 }
 
-run "private_cluster_with_dns_no_duplicate_network_role" {
+run "private_cluster_with_dns_keeps_network_role_scope" {
   command = plan
 
   assert {
-    condition     = length(azurerm_role_assignment.aks_identity_network_contributor) == 1 && length(azurerm_role_assignment.aks_identity_managed_vnet_network_contributor) == 0
-    error_message = "Private clusters with a custom DNS zone must keep the existing grant without a duplicate."
+    condition     = length(azurerm_role_assignment.aks_identity_network_contributor) == 1 && azurerm_role_assignment.aks_identity_network_contributor[0].scope == var.virtual_network.id
+    error_message = "Private clusters with a custom DNS zone must keep the v0.5.2 Network Contributor scope."
   }
 }
 
@@ -275,7 +275,7 @@ run "private_cluster_system_assigned_without_custom_dns" {
   }
 
   assert {
-    condition     = length(azurerm_role_assignment.aks_identity_private_dns_zone_contributor) == 0 && length(azurerm_role_assignment.aks_identity_network_contributor) == 0 && length(azurerm_role_assignment.aks_identity_managed_vnet_network_contributor) == 0
+    condition     = length(azurerm_role_assignment.aks_identity_private_dns_zone_contributor) == 0 && length(azurerm_role_assignment.aks_identity_network_contributor) == 0
     error_message = "Without a custom DNS zone, private DNS and network roles must be omitted."
   }
 }
