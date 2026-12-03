@@ -125,8 +125,8 @@ resource "azurerm_kubernetes_cluster" "default" {
   }
 
   identity {
-    identity_ids = var.private_cluster_enabled ? [azurerm_user_assigned_identity.aks_identity[0].id] : []
-    type         = var.private_cluster_enabled ? "UserAssigned" : "SystemAssigned"
+    identity_ids = var.identity_type == "UserAssigned" ? [local.cluster_identity.id] : []
+    type         = var.identity_type
   }
 
   # WAF - Reliability: cluster autoscaler gedrag configureerbaar
@@ -221,6 +221,11 @@ resource "azurerm_kubernetes_cluster" "default" {
     # Lager dan Azure DevOps pipeline timeout om state lock te voorkomen bij pipeline timeout
     update = var.timeouts_update
   }
+
+  depends_on = [
+    azurerm_role_assignment.aks_identity_private_dns_zone_contributor,
+    azurerm_role_assignment.aks_identity_network_contributor,
+  ]
 
   lifecycle {
     ignore_changes = [

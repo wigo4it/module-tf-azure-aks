@@ -3,6 +3,20 @@
 This module sets up all needed to run a Haven-compliant Kubernetes cluster in Azure.
 It includes networking, DNS, AKS and Workload Identity configuration.
 
+## Control-plane identity
+
+`identity_type` selects `UserAssigned` (the default) or `SystemAssigned`,
+independently of whether the cluster is public or private. With `UserAssigned`,
+the module creates an identity unless `user_assigned_identity` supplies its `id`
+and `principal_id`. `identity_name` only affects module-created identities.
+Custom private DNS zones require `UserAssigned`.
+
+On upgrade, existing public clusters now default to `UserAssigned`. Set
+`identity_type = "SystemAssigned"` to retain their existing identity type.
+The system-to-user-assigned migration is an in-place AKS update, not a cluster
+replacement. Grant required permissions to the new identity before switching;
+control-plane components can keep using the old identity until tokens refresh.
+
 ## Managing Kubernetes versions
 
 The module resolves Kubernetes versions with a clear two-mode strategy.
@@ -47,15 +61,15 @@ test that transition on a non-production cluster before rolling out a release.
 ## Requirements
 
 | Name | Version |
-| ---- | ------- |
+|------|---------|
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | ~> 1.12 |
-| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | ~> 4.80 |
+| <a name="requirement_azurerm"></a> [azurerm](#requirement\_azurerm) | ~> 5.0 |
 
 ## Providers
 
 | Name | Version |
-| ---- | ------- |
-| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | 4.58.0 |
+|------|---------|
+| <a name="provider_azurerm"></a> [azurerm](#provider\_azurerm) | 5.15.0 |
 
 ## Modules
 
@@ -64,7 +78,7 @@ No modules.
 ## Resources
 
 | Name | Type |
-| ---- | ---- |
+|------|------|
 | [azurerm_kubernetes_cluster.default](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/kubernetes_cluster) | resource |
 | [azurerm_kubernetes_cluster_node_pool.userpool](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/kubernetes_cluster_node_pool) | resource |
 | [azurerm_log_analytics_workspace.default](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs/resources/log_analytics_workspace) | resource |
@@ -83,7 +97,7 @@ No modules.
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-| ---- | ----------- | ---- | ------- | :------: |
+|------|-------------|------|---------|:--------:|
 | <a name="input_aks_additional_node_pools"></a> [aks\_additional\_node\_pools](#input\_aks\_additional\_node\_pools) | (Optional) Map of additional node pools to create for the AKS cluster. | <pre>map(object({<br/>    vm_size                     = string<br/>    node_count                  = optional(number, 1)<br/>    zones                       = optional(list(string), ["1", "3"])<br/>    mode                        = optional(string, "System")<br/>    max_pods                    = optional(number, 120)<br/>    labels                      = optional(map(string), {})<br/>    taints                      = optional(list(string), [])<br/>    spot_node                   = optional(bool, false)<br/>    spot_max_price              = optional(number, null)<br/>    eviction_policy             = optional(string, null)<br/>    os_disk_size_gb             = optional(number, null)<br/>    os_disk_type                = optional(string, "Ephemeral")<br/>    temporary_name_for_rotation = optional(string, null)<br/>    # WAF - Security: AzureLinux (Mariner) — minimale attack surface, CIS-hardened<br/>    os_sku = optional(string, "AzureLinux")<br/>    # WAF - Security: versleuteling op host-niveau voor alle node-data<br/>    host_encryption_enabled        = optional(bool, true)<br/>    cluster_auto_scaling_enabled   = optional(bool, false)<br/>    cluster_auto_scaling_min_count = optional(number, null)<br/>    cluster_auto_scaling_max_count = optional(number, null)<br/>    node_public_ip_enabled         = optional(bool, false)<br/>    upgrade_settings = optional(object({<br/>      drain_timeout_in_minutes = number<br/>      max_surge                = string<br/>      }), {<br/>      drain_timeout_in_minutes = 5<br/>      max_surge                = "33%"<br/>    })<br/>  }))</pre> | `{}` | no |
 | <a name="input_aks_audit_categories"></a> [aks\_audit\_categories](#input\_aks\_audit\_categories) | (Optional) List of audit categories to enable for the AKS cluster. This is recommended for security compliance. | `list(string)` | <pre>[<br/>  "kube-apiserver",<br/>  "kube-audit",<br/>  "kube-audit-admin",<br/>  "kube-controller-manager",<br/>  "kube-scheduler",<br/>  "cluster-autoscaler",<br/>  "guard",<br/>  "csi-azuredisk-controller",<br/>  "csi-azurefile-controller",<br/>  "csi-snapshot-controller"<br/>]</pre> | no |
 | <a name="input_aks_authorized_ip_ranges"></a> [aks\_authorized\_ip\_ranges](#input\_aks\_authorized\_ip\_ranges) | (Optional) List of authorized IP ranges for API server access. For security compliance, specify your organization's IP ranges. | `list(string)` | <pre>[<br/>  "10.0.0.0/8",<br/>  "172.16.0.0/12",<br/>  "192.168.0.0/16"<br/>]</pre> | no |
@@ -96,6 +110,8 @@ No modules.
 | <a name="input_dns_prefix"></a> [dns\_prefix](#input\_dns\_prefix) | (Optional) The DNS prefix for the AKS cluster. This will be used to create the DNS records. | `string` | `null` | no |
 | <a name="input_enable_audit_logs"></a> [enable\_audit\_logs](#input\_enable\_audit\_logs) | (Optional) Enable audit logs for security compliance. This is recommended for production clusters. | `bool` | `true` | no |
 | <a name="input_existing_log_analytics_workspace_id"></a> [existing\_log\_analytics\_workspace\_id](#input\_existing\_log\_analytics\_workspace\_id) | (Optional) ID of existing Log Analytics workspace to use for AKS monitoring. If not provided, a new workspace will be created. | `string` | `null` | no |
+| <a name="input_identity_name"></a> [identity\_name](#input\_identity\_name) | (Optional) Override for the user-assigned managed identity name. Defaults to `id-<name>` per Azure CAF naming conventions. Ignored when identity\_type is SystemAssigned or user\_assigned\_identity is set. | `string` | `null` | no |
+| <a name="input_identity_type"></a> [identity\_type](#input\_identity\_type) | (Optional) Control-plane identity type: UserAssigned or SystemAssigned, independent of private\_cluster\_enabled. Custom private DNS zones require UserAssigned. | `string` | `"UserAssigned"` | no |
 | <a name="input_image_cleaner_enabled"></a> [image\_cleaner\_enabled](#input\_image\_cleaner\_enabled) | (Optional) Enable image cleaner to remove unused images from the AKS cluster. | `bool` | `true` | no |
 | <a name="input_image_cleaner_interval_hours"></a> [image\_cleaner\_interval\_hours](#input\_image\_cleaner\_interval\_hours) | (Optional) Interval in hours for the image cleaner to run. | `number` | `48` | no |
 | <a name="input_key_vault_secrets_provider"></a> [key\_vault\_secrets\_provider](#input\_key\_vault\_secrets\_provider) | (Optional) Key Vault Secrets Provider configuration for enhanced secret management. | <pre>object({<br/>    secret_rotation_enabled  = bool<br/>    secret_rotation_interval = string<br/>  })</pre> | <pre>{<br/>  "secret_rotation_enabled": true,<br/>  "secret_rotation_interval": "2m"<br/>}</pre> | no |
@@ -111,6 +127,7 @@ No modules.
 | <a name="input_name"></a> [name](#input\_name) | (Required) The name of the AKS cluster. | `string` | n/a | yes |
 | <a name="input_network_profile"></a> [network\_profile](#input\_network\_profile) | (Optional) Network configuration for the AKS cluster. | <pre>object({<br/>    network_plugin = optional(string, "azure")<br/>    # network_plugin_mode: 'overlay' voor Azure CNI Overlay, null voor klassieke Azure CNI of BYO CNI.<br/>    # Wordt automatisch genegeerd bij BYO CNI (network_plugin = "none").<br/>    network_plugin_mode = optional(string, null)<br/>    # network_data_plane: 'azure' (default) of 'cilium' voor eBPF-gebaseerd dataplane.<br/>    # WAF - Security: Cilium biedt network policy enforcement op kernel-niveau via eBPF.<br/>    network_data_plane = optional(string, "azure")<br/>    # network_policy: wordt automatisch null bij BYO CNI (network_plugin = "none").<br/>    network_policy    = optional(string, "calico")<br/>    load_balancer_sku = optional(string, "standard")<br/>    ip_versions       = optional(list(string), ["IPv4"])<br/>    outbound_type     = optional(string, "loadBalancer")<br/>    dns_service_ip    = optional(string, null)<br/>    service_cidr      = optional(string, null)<br/>    # pod_cidr: verplicht bij Azure CNI Overlay of kubenet. Wordt genegeerd bij BYO CNI.<br/>    pod_cidr = optional(string, null)<br/>    # advanced_networking: alleen beschikbaar wanneer network_plugin = 'azure' en network_data_plane = 'cilium'.<br/>    # WAF - Security: schakel observability en security in voor diepgaand netwerk-inzicht.<br/>    advanced_networking = optional(object({<br/>      observability_enabled = optional(bool, false)<br/>      security_enabled      = optional(bool, false)<br/>    }), null)<br/>  })</pre> | <pre>{<br/>  "advanced_networking": null,<br/>  "dns_service_ip": null,<br/>  "ip_versions": [<br/>    "IPv4"<br/>  ],<br/>  "load_balancer_sku": "standard",<br/>  "network_data_plane": "azure",<br/>  "network_plugin": "azure",<br/>  "network_plugin_mode": null,<br/>  "network_policy": "calico",<br/>  "outbound_type": "loadBalancer",<br/>  "pod_cidr": null,<br/>  "service_cidr": null<br/>}</pre> | no |
 | <a name="input_node_os_upgrade_channel"></a> [node\_os\_upgrade\_channel](#input\_node\_os\_upgrade\_channel) | (Optional) The upgrade channel for the nodes in the AKS cluster. Possible values are Unmanaged, SecurityPatch, NodeImage and None. Defaults to NodeImage. | `string` | `"NodeImage"` | no |
+| <a name="input_node_provisioning_profile"></a> [node\_provisioning\_profile](#input\_node\_provisioning\_profile) | (Optional) Node provisioning profile. mode 'Auto' enables Node Autoprovision (NIM/Karpenter); 'Manual' uses traditional node pools. | <pre>object({<br/>    mode               = optional(string, "Manual")<br/>    default_node_pools = optional(string, "Auto")<br/>  })</pre> | `{}` | no |
 | <a name="input_node_resource_group"></a> [node\_resource\_group](#input\_node\_resource\_group) | (Optional) Name of the node resource group. Defaults to '{resource\_group\_name}-nodes'. | `string` | `null` | no |
 | <a name="input_oidc_issuer_enabled"></a> [oidc\_issuer\_enabled](#input\_oidc\_issuer\_enabled) | (Optional) Enable OIDC issuer for the AKS cluster. | `bool` | `true` | no |
 | <a name="input_oms_agent_enabled"></a> [oms\_agent\_enabled](#input\_oms\_agent\_enabled) | (Optional) Enable the OMS agent (Container Insights) for container log collection. Disable when using an alternative log collector such as Grafana Alloy. | `bool` | `true` | no |
@@ -124,6 +141,7 @@ No modules.
 | <a name="input_storage_profile"></a> [storage\_profile](#input\_storage\_profile) | (Optional) Storage profile configuration for the AKS cluster. | <pre>object({<br/>    blob_driver_enabled         = optional(bool, false)<br/>    disk_driver_enabled         = optional(bool, true)<br/>    file_driver_enabled         = optional(bool, true)<br/>    snapshot_controller_enabled = optional(bool, true)<br/>  })</pre> | `{}` | no |
 | <a name="input_tags"></a> [tags](#input\_tags) | (Optional) A map of tags to assign to all resources. | `map(string)` | <pre>{<br/>  "deployment_method": "terraform",<br/>  "module_name": "module-haven-cluster-azure-digilab"<br/>}</pre> | no |
 | <a name="input_timeouts_update"></a> [timeouts\_update](#input\_timeouts\_update) | (Optional) Used when updating the Kubernetes Cluster. Defaults to 120 minutes (lager dan Azure DevOps pipeline timeout om state lock te voorkomen). | `string` | `"120m"` | no |
+| <a name="input_user_assigned_identity"></a> [user\_assigned\_identity](#input\_user\_assigned\_identity) | (Optional) Existing user-assigned managed identity used as the cluster identity. Requires identity\_type = UserAssigned. When null, the module creates one if identity\_type is UserAssigned. | <pre>object({<br/>    id           = string<br/>    principal_id = string<br/>  })</pre> | `null` | no |
 | <a name="input_virtual_network"></a> [virtual\_network](#input\_virtual\_network) | (Required) Virtual network configuration for the AKS cluster. If is\_existing is true, id must be provided. | <pre>object({<br/>    is_existing         = optional(bool, false)<br/>    id                  = optional(string)<br/>    name                = string<br/>    resource_group_name = string<br/>    address_space       = optional(list(string), [])<br/>    peerings            = optional(list(string), [])<br/>    subnet = optional(object({<br/>      is_existing       = optional(bool, false)<br/>      name              = string<br/>      address_prefixes  = optional(list(string), [])<br/>      service_endpoints = optional(list(string), ["Microsoft.Storage", "Microsoft.KeyVault", "Microsoft.ContainerRegistry"])<br/>    }))<br/>  })</pre> | n/a | yes |
 | <a name="input_workload_autoscaler_profile"></a> [workload\_autoscaler\_profile](#input\_workload\_autoscaler\_profile) | (Optional) Workload autoscaler profile for the AKS cluster. Omitted when null or both autoscalers are disabled to prevent perpetual changes. | <pre>object({<br/>    keda_enabled                    = optional(bool, false)<br/>    vertical_pod_autoscaler_enabled = optional(bool, false)<br/>  })</pre> | `null` | no |
 | <a name="input_workload_identity_enabled"></a> [workload\_identity\_enabled](#input\_workload\_identity\_enabled) | (Optional) Enable workload identity for the AKS cluster. | `bool` | `true` | no |
@@ -131,8 +149,9 @@ No modules.
 ## Outputs
 
 | Name | Description |
-| ---- | ----------- |
-| <a name="output_aks_system_managed_identity"></a> [aks\_system\_managed\_identity](#output\_aks\_system\_managed\_identity) | The principal ID of the AKS cluster managed identity. |
+|------|-------------|
+| <a name="output_aks_system_managed_identity"></a> [aks\_system\_managed\_identity](#output\_aks\_system\_managed\_identity) | DEPRECATED: use cluster\_identity\_principal\_id. The principal ID of the system-assigned cluster identity; empty when the cluster uses a user-assigned identity. |
+| <a name="output_cluster_identity_principal_id"></a> [cluster\_identity\_principal\_id](#output\_cluster\_identity\_principal\_id) | The principal ID of the cluster (control-plane) identity, whether user-assigned or system-assigned. |
 | <a name="output_cluster_name"></a> [cluster\_name](#output\_cluster\_name) | Name of the AKS cluster |
 | <a name="output_cluster_oidc_issuer_url"></a> [cluster\_oidc\_issuer\_url](#output\_cluster\_oidc\_issuer\_url) | n/a |
 | <a name="output_kube_config"></a> [kube\_config](#output\_kube\_config) | The kube config of the AKS cluster. |
