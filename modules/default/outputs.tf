@@ -20,8 +20,13 @@ output "kubernetes_cluster_resourcegroup_name" {
 }
 
 output "aks_system_managed_identity" {
-  description = "The principal ID of the AKS cluster managed identity."
+  description = "DEPRECATED: use cluster_identity_principal_id. The principal ID of the system-assigned cluster identity; empty when the cluster uses a user-assigned identity."
   value       = azurerm_kubernetes_cluster.default.identity[0].principal_id
+}
+
+output "cluster_identity_principal_id" {
+  description = "The principal ID of the cluster (control-plane) identity, whether user-assigned or system-assigned."
+  value       = var.identity_type == "UserAssigned" ? local.cluster_identity.principal_id : azurerm_kubernetes_cluster.default.identity[0].principal_id
 }
 
 output "kube_config" {

@@ -47,10 +47,41 @@ variable "name" {
   type        = string
 }
 
+variable "identity_type" {
+  description = "(Optional) Control-plane identity type: UserAssigned or SystemAssigned, independent of private_cluster_enabled. Custom private DNS zones require UserAssigned."
+  type        = string
+  default     = "UserAssigned"
+  nullable    = false
+
+  validation {
+    condition     = contains(["UserAssigned", "SystemAssigned"], var.identity_type)
+    error_message = "identity_type must be UserAssigned or SystemAssigned."
+  }
+
+  validation {
+    condition     = var.identity_type != "SystemAssigned" || var.user_assigned_identity == null
+    error_message = "user_assigned_identity cannot be supplied when identity_type is SystemAssigned."
+  }
+
+  validation {
+    condition     = var.identity_type != "SystemAssigned" || !(var.private_cluster_enabled && var.private_dns_zone_id != null)
+    error_message = "A private cluster with a custom private DNS zone requires identity_type = UserAssigned."
+  }
+}
+
 variable "identity_name" {
-  description = "(Optional) Override for the user-assigned managed identity name. Defaults to \"id-<name>\" per Azure CAF naming conventions."
+  description = "(Optional) Override for the user-assigned managed identity name. Defaults to `id-<name>` per Azure CAF naming conventions. Ignored when identity_type is SystemAssigned or user_assigned_identity is set."
   type        = string
   default     = null
+}
+
+variable "user_assigned_identity" {
+  description = "(Optional) Existing user-assigned managed identity used as the cluster identity. Requires identity_type = UserAssigned. When null, the module creates one if identity_type is UserAssigned."
+  type = object({
+    id           = string
+    principal_id = string
+  })
+  default = null
 }
 
 variable "resource_group_name" {
