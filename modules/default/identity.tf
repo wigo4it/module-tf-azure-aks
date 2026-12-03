@@ -31,3 +31,13 @@ resource "azurerm_role_assignment" "aks_identity_network_contributor" {
   role_definition_name = "Network Contributor"
   principal_id         = local.cluster_identity.principal_id
 }
+
+# Grants access to a module-created VNet in the cases the private DNS grant above does not cover.
+# Permissions on existing networks are the caller's responsibility.
+resource "azurerm_role_assignment" "aks_identity_managed_vnet_network_contributor" {
+  count = !var.virtual_network.is_existing && !local.private_cluster_with_dns && var.identity_type == "UserAssigned" ? 1 : 0
+
+  scope                = azurerm_virtual_network.default[0].id
+  role_definition_name = "Network Contributor"
+  principal_id         = local.cluster_identity.principal_id
+}

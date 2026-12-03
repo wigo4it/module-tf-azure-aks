@@ -11,6 +11,9 @@
 - Add `cluster_identity_principal_id`; deprecate `aks_system_managed_identity`.
 - Keep private DNS and network role assignments on the selected user-assigned
   identity, and ensure they complete before cluster creation.
+- Grant a user-assigned cluster identity Network Contributor on the VNet when
+  the module creates that VNet. Role assignments on existing networks remain the
+  caller's responsibility.
 
 ### Upgrade notes
 

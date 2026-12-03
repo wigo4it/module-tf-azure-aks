@@ -214,6 +214,51 @@ run "public_cluster_default_user_assigned" {
     condition     = azurerm_kubernetes_cluster.default.identity[0].type == "UserAssigned" && contains(azurerm_kubernetes_cluster.default.identity[0].identity_ids, azurerm_user_assigned_identity.aks_identity[0].id)
     error_message = "Public clusters must use the module-created identity by default."
   }
+
+  assert {
+    condition     = length(azurerm_role_assignment.aks_identity_managed_vnet_network_contributor) == 1 && azurerm_role_assignment.aks_identity_managed_vnet_network_contributor[0].principal_id == azurerm_user_assigned_identity.aks_identity[0].principal_id
+    error_message = "The identity must get Network Contributor on a module-created VNet."
+  }
+}
+
+run "public_cluster_existing_vnet_no_network_role" {
+  command = plan
+
+  variables {
+    private_cluster_enabled = false
+    private_dns_zone_id     = null
+    virtual_network = {
+      is_existing         = true
+      id                  = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity-test/providers/Microsoft.Network/virtualNetworks/vnet-identity-test"
+      name                = "vnet-identity-test"
+      resource_group_name = "rg-identity-test"
+      subnet = {
+        is_existing = true
+        name        = "snet-aks"
+      }
+    }
+  }
+
+  override_data {
+    target = data.azurerm_subnet.existing[0]
+    values = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-identity-test/providers/Microsoft.Network/virtualNetworks/vnet-identity-test/subnets/snet-aks"
+    }
+  }
+
+  assert {
+    condition     = length(azurerm_role_assignment.aks_identity_managed_vnet_network_contributor) == 0 && length(azurerm_role_assignment.aks_identity_network_contributor) == 0
+    error_message = "Network roles on an existing VNet must be managed by the caller."
+  }
+}
+
+run "private_cluster_with_dns_no_duplicate_network_role" {
+  command = plan
+
+  assert {
+    condition     = length(azurerm_role_assignment.aks_identity_network_contributor) == 1 && length(azurerm_role_assignment.aks_identity_managed_vnet_network_contributor) == 0
+    error_message = "Private clusters with a custom DNS zone must keep the existing grant without a duplicate."
+  }
 }
 
 run "private_cluster_system_assigned_without_custom_dns" {
@@ -230,7 +275,7 @@ run "private_cluster_system_assigned_without_custom_dns" {
   }
 
   assert {
-    condition     = length(azurerm_role_assignment.aks_identity_private_dns_zone_contributor) == 0 && length(azurerm_role_assignment.aks_identity_network_contributor) == 0
+    condition     = length(azurerm_role_assignment.aks_identity_private_dns_zone_contributor) == 0 && length(azurerm_role_assignment.aks_identity_network_contributor) == 0 && length(azurerm_role_assignment.aks_identity_managed_vnet_network_contributor) == 0
     error_message = "Without a custom DNS zone, private DNS and network roles must be omitted."
   }
 }
